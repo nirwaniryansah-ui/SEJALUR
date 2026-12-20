@@ -1,0 +1,305 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidPlatforms(arr) {
+      return arr is list && arr.size() >= 0 && arr.size() <= 3 &&
+        (arr.size() == 0 || arr[0] in ['instagram', 'facebook', 'tiktok']) &&
+        arr.hasOnly(['instagram', 'facebook', 'tiktok']);
+    }
+
+    // 3. Entity Validation Blueprints (Pure, no resource/diff calls)
+    function isValidStudioSettings(data) {
+      return data.keys().hasAll([
+          'ownerId', 'dailyPostTime', 'timezone', 'defaultDurationSec',
+          'enabledPlatforms', 'autoQueueAfterApprove', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'dailyPostTime', 'timezone', 'defaultDurationSec',
+          'enabledPlatforms', 'instagramHandle', 'facebookPageName',
+          'tiktokHandle', 'webhookUrl', 'autoQueueAfterApprove', 'brandVoice', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.dailyPostTime is string && data.dailyPostTime.size() == 5 &&
+        data.dailyPostTime.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$') &&
+        data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64 &&
+        data.defaultDurationSec is int && data.defaultDurationSec >= 60 && data.defaultDurationSec <= 90 &&
+        isValidPlatforms(data.enabledPlatforms) &&
+        data.autoQueueAfterApprove is bool &&
+        isValidOptionalString(data, 'instagramHandle', 100) &&
+        isValidOptionalString(data, 'facebookPageName', 120) &&
+        isValidOptionalString(data, 'tiktokHandle', 100) &&
+        isValidOptionalString(data, 'webhookUrl', 500) &&
+        isValidOptionalString(data, 'brandVoice', 400) &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'ownerId', 'title', 'topic', 'targetDurationSec', 'aspectRatio',
+          'status', 'platforms', 'scenesCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'title', 'topic', 'targetDurationSec', 'aspectRatio',
+          'status', 'scheduledAt', 'platforms', 'styleNote', 'referenceImageUrl',
+          'audioUrl', 'caption', 'hashtags', 'hook', 'cta', 'visualDirection',
+          'voiceProfile', 'musicMood', 'evaluationNote', 'scenesCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 500 &&
+        data.targetDurationSec is int && data.targetDurationSec >= 60 && data.targetDurationSec <= 90 &&
+        data.aspectRatio in ['9:16', '4:5', '16:9'] &&
+        data.status in ['draft', 'generating', 'in_review', 'revision_requested', 'approved', 'scheduled', 'published', 'failed'] &&
+        isValidPlatforms(data.platforms) &&
+        data.scenesCount is int && data.scenesCount >= 0 && data.scenesCount <= 20 &&
+        isValidOptionalString(data, 'scheduledAt', 40) &&
+        isValidOptionalString(data, 'styleNote', 400) &&
+        isValidOptionalString(data, 'referenceImageUrl', 500) &&
+        isValidOptionalString(data, 'audioUrl', 500) &&
+        isValidOptionalString(data, 'caption', 2200) &&
+        isValidOptionalString(data, 'hashtags', 600) &&
+        isValidOptionalString(data, 'hook', 300) &&
+        isValidOptionalString(data, 'cta', 250) &&
+        isValidOptionalString(data, 'visualDirection', 1200) &&
+        isValidOptionalString(data, 'voiceProfile', 100) &&
+        isValidOptionalString(data, 'musicMood', 100) &&
+        isValidOptionalString(data, 'evaluationNote', 1000) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidScene(data, projectId) {
+      return data.keys().hasAll([
+          'projectId', 'ownerId', 'order', 'durationSec', 'narration',
+          'subtitle', 'cameraMotion', 'transition', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'projectId', 'ownerId', 'order', 'durationSec', 'title', 'narration',
+          'subtitle', 'visualPrompt', 'cameraMotion', 'transition', 'imageUrl',
+          'tone', 'createdAt', 'updatedAt'
+        ]) &&
+        data.projectId is string && isValidId(data.projectId) && data.projectId == projectId &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.order is int && data.order >= 1 && data.order <= 20 &&
+        data.durationSec is number && data.durationSec >= 2 && data.durationSec <= 30 &&
+        data.narration is string && data.narration.size() <= 1000 &&
+        data.subtitle is string && data.subtitle.size() <= 300 &&
+        data.cameraMotion in ['zoom_in', 'zoom_out', 'pan_left', 'pan_right', 'tilt_up', 'static_focus'] &&
+        data.transition in ['crossfade', 'cut', 'slide_up', 'dip_black'] &&
+        isValidOptionalString(data, 'title', 120) &&
+        isValidOptionalString(data, 'visualPrompt', 1200) &&
+        isValidOptionalString(data, 'imageUrl', 500) &&
+        isValidOptionalString(data, 'tone', 100) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidReview(data, projectId) {
+      return data.keys().hasAll(['projectId', 'ownerId', 'decision', 'note', 'createdAt']) &&
+        data.keys().hasOnly(['projectId', 'ownerId', 'decision', 'note', 'createdAt']) &&
+        data.projectId is string && isValidId(data.projectId) && data.projectId == projectId &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.decision in ['approved', 'revision_requested', 'scheduled', 'exported'] &&
+        data.note is string && data.note.size() <= 1000 &&
+        data.createdAt is timestamp && data.createdAt == request.time;
+    }
+
+    function isValidSchedule(data) {
+      return data.keys().hasAll([
+          'ownerId', 'projectId', 'projectTitle', 'platform',
+          'scheduledFor', 'status', 'caption', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'projectId', 'projectTitle', 'platform',
+          'scheduledFor', 'status', 'caption', 'lastError', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.projectId is string && isValidId(data.projectId) &&
+        data.projectTitle is string && data.projectTitle.size() >= 1 && data.projectTitle.size() <= 140 &&
+        data.platform in ['instagram', 'facebook', 'tiktok'] &&
+        data.scheduledFor is string && data.scheduledFor.size() >= 1 && data.scheduledFor.size() <= 40 &&
+        data.status in ['pending_review', 'scheduled', 'needs_connection', 'dispatched', 'failed', 'cancelled'] &&
+        data.caption is string && data.caption.size() <= 2200 &&
+        isValidOptionalString(data, 'lastError', 500) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    function isValidAgent(data) {
+      return data.keys().hasAll([
+          'ownerId', 'roleKey', 'displayName', 'roleTitle',
+          'systemPrompt', 'modelLabel', 'enabled', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'roleKey', 'displayName', 'roleTitle',
+          'systemPrompt', 'modelLabel', 'enabled', 'updatedAt'
+        ]) &&
+        data.ownerId is string && isValidId(data.ownerId) && data.ownerId == request.auth.uid &&
+        data.roleKey in ['scriptwriter', 'art_director', 'storyboard_artist', 'voice_director', 'video_editor', 'social_publisher'] &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 80 &&
+        data.systemPrompt is string && data.systemPrompt.size() >= 1 && data.systemPrompt.size() <= 2000 &&
+        data.modelLabel is string && data.modelLabel.size() >= 1 && data.modelLabel.size() <= 60 &&
+        data.enabled is bool &&
+        data.updatedAt is timestamp && data.updatedAt == request.time;
+    }
+
+    // 4. Parent Ownership Helper (Master Gate)
+    function isProjectOwner(projectId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/projects/$(projectId)) &&
+        get(/databases/$(database)/documents/projects/$(projectId)).data.ownerId == request.auth.uid;
+    }
+
+    // 5. Studio Settings
+    match /studios/{ownerId}/settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(ownerId) && isValidId(settingId) && request.auth.uid == ownerId;
+      allow create: if isVerifiedUser() && isValidId(ownerId) && isValidId(settingId) &&
+        request.auth.uid == ownerId && isValidStudioSettings(incoming());
+      allow update: if isVerifiedUser() && isValidId(ownerId) && isValidId(settingId) &&
+        request.auth.uid == ownerId && isValidStudioSettings(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'dailyPostTime', 'timezone', 'defaultDurationSec', 'enabledPlatforms',
+          'instagramHandle', 'facebookPageName', 'tiktokHandle', 'webhookUrl',
+          'autoQueueAfterApprove', 'brandVoice', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 6. Video Projects
+    match /projects/{projectId} {
+      allow get: if isSignedIn() && isValidId(projectId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        incoming().createdAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(projectId) &&
+        isValidProject(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'published' &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'topic', 'targetDurationSec', 'aspectRatio', 'status',
+            'scheduledAt', 'platforms', 'styleNote', 'referenceImageUrl',
+            'audioUrl', 'caption', 'hashtags', 'hook', 'cta', 'visualDirection',
+            'voiceProfile', 'musicMood', 'evaluationNote', 'scenesCount', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerifiedUser() && isValidId(projectId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'published';
+
+      // Subcollection: Scenes (Master Gate)
+      match /scenes/{sceneId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(sceneId) &&
+          isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid &&
+          isProjectOwner(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(sceneId) &&
+          isValidScene(incoming(), projectId) &&
+          incoming().createdAt == request.time &&
+          isProjectOwner(projectId);
+        allow update: if isVerifiedUser() && isValidId(projectId) && isValidId(sceneId) &&
+          isValidScene(incoming(), projectId) &&
+          existing().ownerId == request.auth.uid &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().projectId == existing().projectId &&
+          incoming().createdAt == existing().createdAt &&
+          isProjectOwner(projectId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'order', 'durationSec', 'title', 'narration', 'subtitle',
+            'visualPrompt', 'cameraMotion', 'transition', 'imageUrl', 'tone', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser() && isValidId(projectId) && isValidId(sceneId) &&
+          existing().ownerId == request.auth.uid && isProjectOwner(projectId);
+      }
+
+      // Subcollection: Review Logs (Master Gate, append-only)
+      match /reviews/{reviewId} {
+        allow get: if isSignedIn() && isValidId(projectId) && isValidId(reviewId) &&
+          isProjectOwner(projectId);
+        allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid &&
+          isProjectOwner(projectId);
+        allow create: if isVerifiedUser() && isValidId(projectId) && isValidId(reviewId) &&
+          isValidReview(incoming(), projectId) &&
+          isProjectOwner(projectId);
+        allow update, delete: if false;
+      }
+    }
+
+    // 7. Daily Publish Schedules
+    match /schedules/{scheduleId} {
+      allow get: if isSignedIn() && isValidId(scheduleId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(scheduleId) &&
+        isValidSchedule(incoming()) &&
+        incoming().createdAt == request.time &&
+        isProjectOwner(incoming().projectId);
+      allow update: if isVerifiedUser() && isValidId(scheduleId) &&
+        isValidSchedule(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().projectId == existing().projectId &&
+        incoming().createdAt == existing().createdAt &&
+        existing().status != 'dispatched' &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'projectTitle', 'platform', 'scheduledFor', 'status',
+          'caption', 'lastError', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(scheduleId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().status != 'dispatched';
+    }
+
+    // 8. AI Team Agent Configs
+    match /agents/{agentId} {
+      allow get: if isSignedIn() && isValidId(agentId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedUser() && isValidId(agentId) &&
+        isValidAgent(incoming());
+      allow update: if isVerifiedUser() && isValidId(agentId) &&
+        isValidAgent(incoming()) &&
+        existing().ownerId == request.auth.uid &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().roleKey == existing().roleKey &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'roleTitle', 'systemPrompt', 'modelLabel', 'enabled', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(agentId) && existing().ownerId == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Karsa Studio",
+  "description": "Platform tim kerja AI otomatis untuk produksi video animasi 1–1.5 menit siap evaluasi dan jadwal publikasi harian ke Instagram, Facebook, dan TikTok.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
